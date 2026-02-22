@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shared Input - Real-time Collaboration</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-100 min-h-screen p-8">
+    <div class="max-w-2xl mx-auto">
+        <div class="bg-white rounded-lg shadow-lg p-6">
+            <h1 class="text-2xl font-bold mb-4">Real-time Shared Input</h1>
+            
+            <!-- Connection Status -->
+            <div id="status" class="mb-4 p-3 rounded-lg text-sm hidden">
+                <span id="status-text"></span>
+            </div>
+
+            <!-- Active Users -->
+            <div class="mb-4">
+                <p class="text-sm text-gray-600">
+                    <span class="font-semibold">Room ID:</span> 
+                    <span id="room-id" class="font-mono bg-gray-100 px-2 py-1 rounded">shared-room-1</span>
+                </p>
+                <p class="text-sm text-gray-600 mt-2">
+                    <span class="font-semibold">Active Users:</span>
+                    <span id="user-count" class="text-green-600 font-semibold">1</span>
+                </p>
+            </div>
+
+            <!-- Shared Input -->
+            <div class="mb-4">
+                <label for="shared-input" class="block text-sm font-medium text-gray-700 mb-2">
+                    Shared Text Input
+                </label>
+                <input 
+                    type="text" 
+                    id="shared-input" 
+                    placeholder="Type something... (changes sync in real-time)"
+                    class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    disabled
+                >
+                <p class="text-xs text-gray-500 mt-2">
+                    Any authenticated user in this room can edit this field
+                </p>
+            </div>
+
+            <!-- Activity Log -->
+            <div class="mt-6">
+                <h3 class="text-sm font-semibold text-gray-700 mb-2">Activity Log</h3>
+                <div id="activity-log" class="bg-gray-50 rounded-lg p-3 h-32 overflow-y-auto text-xs text-gray-600 space-y-1">
+                    <p class="text-gray-400">Connecting...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        // Room configuration (you can make this dynamic)
+        const ROOM_ID = 'shared-room-1';
+        
+        const socket = io();
+        const inputField = document.getElementById('shared-input');
+        const statusDiv = document.getElementById('status');
+        const statusText = document.getElementById('status-text');
+        const activityLog = document.getElementById('activity-log');
+        const userCountSpan = document.getElementById('user-count');
+
+        let userCount = 1;
+        let isUpdatingFromRemote = false;
+
+        // Helper function to add log message
+        function addLog(message, type = 'info') {
+            const p = document.createElement('p');
+            p.className = type === 'error' ? 'text-red-600' : 
+                         type === 'success' ? 'text-green-600' : 
+                         type === 'warning' ? 'text-yellow-600' : 'text-gray-600';
+            p.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            activityLog.appendChild(p);
+            activityLog.scrollTop = activityLog.scrollHeight;
+        }
+
+        // Helper function to show status
+        function showStatus(message, type = 'info') {
+            statusDiv.classList.remove('hidden', 'bg-red-100', 'bg-green-100', 'bg-blue-100', 'text-red-700', 'text-green-700', 'text-blue-700');
+            
+            if (type === 'error') {
+                statusDiv.classList.add('bg-red-100', 'text-red-700');
+            } else if (type === 'success') {
+                statusDiv.classList.add('bg-green-100', 'text-green-700');
+            } else {
+                statusDiv.classList.add('bg-blue-100', 'text-blue-700');
+            }
+            
+            statusText.textContent = message;
+        }
+
+        // Connection handlers
+        socket.on('connect', () => {
+            console.log('Connected to server');
+            addLog('✓ Connected to server', 'success');
+            showStatus('✓ Connected - Joining room...', 'info');
+            
+            // Join the room
+            socket.emit('join-room', ROOM_ID);
+            
+            // Enable input after successful connection
+            inputField.disabled = false;
+        });
+
+        socket.on('connect_error', (error) => {
+            console.error('Connection error:', error);
+            addLog(`✗ Connection error: ${error.message}`, 'error');
+            showStatus('✗ Authentication failed. Please login first.', 'error');
+            inputField.disabled = true;
+        });
+
+        socket.on('disconnect', () => {
+            console.log('Disconnected from server');
+            addLog('✗ Disconnected from server', 'warning');
+            showStatus('✗ Disconnected. Attempting to reconnect...', 'warning');
+            inputField.disabled = true;
+        });
+
+        // Room event handlers
+        socket.on('user-joined', (data) => {
+            userCount++;
+            userCountSpan.textContent = userCount;
+            addLog(`User ${data.userEmail} joined the room`, 'success');
+        });
+
+        socket.on('user-left', (data) => {
+            userCount = Math.max(1, userCount - 1);
+            userCountSpan.textContent = userCount;
+            addLog(`User ${data.userEmail} left the room`, 'warning');
+        });
+
+        // Text synchronization
+        inputField.addEventListener('input', (e) => {
+            if (isUpdatingFromRemote) return; // Don't send updates triggered by remote changes
+            
+            const val = e.target.value;
+            socket.emit('text-update', {
+                roomId: ROOM_ID,
+                text: val
+            });
+        });
+
+        // Listen for updates from other users
+        socket.on('show-update', (newText) => {
+            // Save cursor position
+            const start = inputField.selectionStart;
+            const end = inputField.selectionEnd;
+            
+            // Update value
+            isUpdatingFromRemote = true;
+            inputField.value = newText;
+            
+            // Restore cursor position (if the text length allows)
+            if (start <= newText.length) {
+                inputField.setSelectionRange(start, end);
+            }
+            
+            isUpdatingFromRemote = false;
+            addLog('Received update from another user');
+        });
+
+        // Clear the initial "Connecting..." message once connected
+        socket.on('connect', () => {
+            activityLog.innerHTML = '';
+            addLog('Connected successfully', 'success');
+            addLog(`Joined room: ${ROOM_ID}`, 'success');
+        });
+    </script>
+</body>
+
+</html>

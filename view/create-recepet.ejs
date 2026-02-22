@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Recipe - Fitness App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-br from-green-400 via-emerald-500 to-teal-500 min-h-screen">
+    <nav class="bg-white shadow-lg p-4 mb-8">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-gray-800">Create New Recipe</h1>
+            <a href="/dashboard" class="bg-gray-200 text-gray-800 px-4 py-2 rounded-lg hover:bg-gray-300 transition">
+                Back to Dashboard
+            </a>
+        </div>
+    </nav>
+
+    <div class="container mx-auto px-6">
+        <div class="bg-white rounded-lg shadow-2xl p-8 max-w-2xl mx-auto">
+            <div id="message" class="hidden mb-4 p-3 rounded-lg text-sm"></div>
+
+            <form id="createForm" class="space-y-6">
+                <div>
+                    <label class="block text-gray-700 font-medium mb-2">Recipe Name</label>
+                    <input type="text" id="name" required
+                        placeholder="e.g., Protein Smoothie, Grilled Chicken Salad"
+                        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                </div>
+
+                <div>
+                    <label class="block text-gray-700 font-medium mb-2">Meal Type</label>
+                    <select id="description" required
+                        class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500">
+                        <option value="">Select meal type</option>
+                        <option value="breakfast">Breakfast</option>
+                        <option value="lunch">Lunch</option>
+                        <option value="dinner">Dinner</option>
+                    </select>
+                </div>
+
+                <div class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded">
+                    <p class="text-sm text-blue-700">
+                        <strong>Tip:</strong> Choose a descriptive name for your recipe to make it easy to find later!
+                    </p>
+                </div>
+
+                <button type="submit"
+                    class="w-full bg-green-600 text-white py-3 rounded-lg hover:bg-green-700 transition duration-200 font-medium text-lg">
+                    Create Recipe
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const coach = JSON.parse(localStorage.getItem('coach') || '{}');
+
+        if (!coach.id) {
+            window.location.href = '/login';
+        }
+
+        document.getElementById('createForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const name = document.getElementById('name').value;
+            const description = document.getElementById('description').value;
+            const messageDiv = document.getElementById('message');
+
+            try {
+                const response = await fetch('/api/recepet', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify({ name, description })
+                });
+
+                if (response.status === 401) {
+                    localStorage.clear();
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    messageDiv.className = 'mb-4 p-3 rounded-lg text-sm bg-green-100 text-green-700';
+                    messageDiv.textContent = 'Recipe created successfully! Redirecting...';
+                    messageDiv.classList.remove('hidden');
+                    setTimeout(() => window.location.href = '/dashboard', 1500);
+                } else {
+                    messageDiv.className = 'mb-4 p-3 rounded-lg text-sm bg-red-100 text-red-700';
+                    messageDiv.textContent = data.message;
+                    messageDiv.classList.remove('hidden');
+                }
+            } catch (error) {
+                messageDiv.className = 'mb-4 p-3 rounded-lg text-sm bg-red-100 text-red-700';
+                messageDiv.textContent = 'Network error. Please try again.';
+                messageDiv.classList.remove('hidden');
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Fitness App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <nav class="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 shadow-lg">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold">Recipe Dashboard</h1>
+            <div class="flex gap-4 items-center">
+                <span id="coachName" class="font-medium"></span>
+                <a href="/create-recipe" class="bg-white text-indigo-600 px-4 py-2 rounded-lg hover:bg-gray-100 transition">
+                    Create Recipe
+                </a>
+                <button onclick="logout()" class="bg-red-500 px-4 py-2 rounded-lg hover:bg-red-600 transition">
+                    Logout
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mx-auto p-6">
+        <div id="message" class="hidden mb-4 p-3 rounded-lg text-sm"></div>
+
+        <div id="recipesContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        </div>
+
+        <div id="emptyState" class="hidden text-center py-12">
+            <p class="text-gray-500 text-xl mb-4">No recipes yet</p>
+            <a href="/create-recipe" class="bg-indigo-600 text-white px-6 py-3 rounded-lg hover:bg-indigo-700 inline-block">
+                Create Your First Recipe
+            </a>
+        </div>
+    </div>
+
+    <div id="editModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+        <div class="bg-white rounded-lg p-8 w-full max-w-md">
+            <h2 class="text-2xl font-bold mb-4">Edit Recipe</h2>
+            <form id="editForm" class="space-y-4">
+                <input type="hidden" id="editId">
+                <div>
+                    <label class="block text-gray-700 font-medium mb-2">Name</label>
+                    <input type="text" id="editName" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-medium mb-2">Type</label>
+                    <select id="editDescription" required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="breakfast">Breakfast</option>
+                        <option value="lunch">Lunch</option>
+                        <option value="dinner">Dinner</option>
+                    </select>
+                </div>
+                <div class="flex gap-3">
+                    <button type="submit" class="flex-1 bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700">
+                        Update
+                    </button>
+                    <button type="button" onclick="closeModal()" class="flex-1 bg-gray-300 py-2 rounded-lg hover:bg-gray-400">
+                        Cancel
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const coach = JSON.parse(localStorage.getItem('coach') || '{}');
+
+        if (!coach.id) {
+            window.location.href = '/login';
+        }
+
+        document.getElementById('coachName').textContent = coach.name || 'Coach';
+
+        async function loadRecipes() {
+            try {
+                const response = await fetch('/api/recepet', {
+                    credentials: 'include'
+                });
+
+                if (response.status === 401) {
+                    localStorage.clear();
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const data = await response.json();
+                const container = document.getElementById('recipesContainer');
+                const emptyState = document.getElementById('emptyState');
+
+                if (data.recipes && data.recipes.length > 0) {
+                    container.innerHTML = data.recipes.map(recipe => `
+                        <div class="bg-white rounded-lg shadow-md p-6 hover:shadow-xl transition">
+                            <div class="flex justify-between items-start mb-3">
+                                <h3 class="text-xl font-bold text-gray-800">${recipe.name}</h3>
+                                <span class="px-3 py-1 rounded-full text-sm font-medium ${getTypeBadge(recipe.description)}">
+                                    ${recipe.description}
+                                </span>
+                            </div>
+                            <p class="text-gray-600 mb-4">
+                                By: ${recipe.coachId?.name || 'Unknown'}
+                            </p>
+                            ${recipe.coachId?._id === coach.id ? `
+                                <div class="flex gap-2">
+                                    <button onclick="editRecipe('${recipe._id}', '${recipe.name}', '${recipe.description}')"
+                                        class="flex-1 bg-blue-500 text-white py-2 rounded-lg hover:bg-blue-600 transition">
+                                        Edit
+                                    </button>
+                                    <button onclick="deleteRecipe('${recipe._id}')"
+                                        class="flex-1 bg-red-500 text-white py-2 rounded-lg hover:bg-red-600 transition">
+                                        Delete
+                                    </button>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `).join('');
+                    emptyState.classList.add('hidden');
+                } else {
+                    container.innerHTML = '';
+                    emptyState.classList.remove('hidden');
+                }
+            } catch (error) {
+                showMessage('Failed to load recipes', 'error');
+            }
+        }
+
+        function getTypeBadge(type) {
+            const badges = {
+                breakfast: 'bg-yellow-200 text-yellow-800',
+                lunch: 'bg-green-200 text-green-800',
+                dinner: 'bg-blue-200 text-blue-800'
+            };
+            return badges[type] || 'bg-gray-200 text-gray-800';
+        }
+
+        function editRecipe(id, name, description) {
+            document.getElementById('editId').value = id;
+            document.getElementById('editName').value = name;
+            document.getElementById('editDescription').value = description;
+            document.getElementById('editModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('editModal').classList.add('hidden');
+        }
+
+        document.getElementById('editForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('editId').value;
+            const name = document.getElementById('editName').value;
+            const description = document.getElementById('editDescription').value;
+
+            try {
+                const response = await fetch(`/api/recepet/${id}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    credentials: 'include', // Include cookies/session data with the request for authentication
+                    body: JSON.stringify({ name, description })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showMessage('Recipe updated successfully', 'success');
+                    closeModal();
+                    loadRecipes();
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('Failed to update recipe', 'error');
+            }
+        });
+
+        async function deleteRecipe(id) {
+            if (!confirm('Are you sure you want to delete this recipe?')) return;
+
+            try {
+                const response = await fetch(`/api/recepet/${id}`, {
+                    method: 'DELETE',
+                    credentials: 'include' 
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showMessage('Recipe deleted successfully', 'success');
+                    loadRecipes();
+                } else {
+                    showMessage(data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('Failed to delete recipe', 'error');
+            }
+        }
+
+        function showMessage(text, type) {
+            const messageDiv = document.getElementById('message');
+            messageDiv.className = `mb-4 p-3 rounded-lg text-sm ${
+                type === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+            }`;
+            messageDiv.textContent = text;
+            messageDiv.classList.remove('hidden');
+            setTimeout(() => messageDiv.classList.add('hidden'), 3000);
+        }
+
+        async function logout() {
+            try {
+                await fetch('/api/coach/logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+            } catch (error) {
+                console.error('Logout error:', error);
+            }
+            localStorage.clear();
+            window.location.href = '/login';
+        }
+
+        loadRecipes();
+    </script>
+</body>
+</html>
